@@ -5,16 +5,21 @@ name: ios-unsigned-ipa
 #       `QingLiao-<版本>-build<run>-<短sha>-unsigned.ipa`（内部为 Payload/QingLiao.app）。
 # 不签名、不使用证书/描述文件；由用户用全能签重签安装（不要改 Bundle ID）。
 #
-# 首次运行后请把实际结果写进 docs/handoff/L0.md：
-#   - runner 镜像（macos-latest 对应的 macOS 版本）与实际选中的 Xcode 路径/版本；
-#   - 动态选中的 iPhone 模拟器名称与运行时；
-#   - 若希望固定 Xcode，在上方 env.XCODE_PATH 填入实际路径（例如 /Applications/Xcode_27.0.app）。
+# 实测（2026-12-31 · run 52933422579 · build 1，提交 5a48ebd）：
+#   runner 镜像 macos-26-arm64（20261215.0569，无 Xcode 27.x）→ 自动选中 Xcode 26.6；
+#   模拟器 iPhone 17e (iOS 26.5)；27 个单测全过；IPA 约 111 KB；全程约 11 分钟（测试步骤约 9 分钟）。
+#   实际结果已写进 docs/handoff/L0.md；只改 docs/README/LICENSE 不会触发构建（见 on.push.paths-ignore）。
 
 on:
   workflow_dispatch:
   push:
     branches: [main]
     tags: ['v*']
+    paths-ignore:
+      - 'docs/**'
+      - 'README.md'
+      - 'LICENSE'
+      - '.gitignore'
 
 permissions:
   contents: read
