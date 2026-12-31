@@ -11,12 +11,20 @@ settings:
     SWIFT_VERSION: "5.0"
     IPHONEOS_DEPLOYMENT_TARGET: "17.0"
     TARGETED_DEVICE_FAMILY: "1"
-    MARKETING_VERSION: "0.1.0"
+    MARKETING_VERSION: "0.2.0"
     CURRENT_PROJECT_VERSION: "1"
     GIT_SHA: "local"
     ENABLE_USER_SCRIPT_SANDBOXING: YES
     SWIFT_STRICT_CONCURRENCY: minimal
     DEAD_CODE_STRIPPING: YES
+
+packages:
+  GRDB:
+    url: https://github.com/groue/GRDB.swift
+    exactVersion: 7.12.1
+  Yams:
+    url: https://github.com/jpsim/Yams
+    exactVersion: 6.4.1
 
 targets:
   QingLiao:
@@ -26,6 +34,9 @@ targets:
       - path: QingLiao
         excludes:
           - "Info.plist"
+    dependencies:
+      - package: GRDB
+      - package: Yams
     settings:
       base:
         PRODUCT_NAME: QingLiao
@@ -46,6 +57,7 @@ targets:
       - path: QingLiaoTests
     dependencies:
       - target: QingLiao
+      - package: GRDB
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.qingliao.roleplay.tests

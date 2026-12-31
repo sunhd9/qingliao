@@ -13,6 +13,8 @@ struct DiagnosticsView: View {
     @State private var copyTick = 0
     @State private var copyTask: Task<Void, Never>?
     @State private var didLoad = false
+    @State private var dataSummary: DiagnosticsDataSummary = .notEnabled
+    @State private var recentErrors: [String] = []
 
     private let maxVisibleEvents = 50
 
@@ -41,11 +43,18 @@ struct DiagnosticsView: View {
             }
 
             Section {
-                InfoRow(title: "Schema 版本", value: "尚未启用（L1 引入）")
-                InfoRow(title: "数据库大小", value: "—")
-                InfoRow(title: "内容计数", value: "—")
-                InfoRow(title: "上次备份", value: "从未", tone: .warning)
-                InfoRow(title: "上次迁移副本", value: "无")
+                InfoRow(title: "Schema 版本", value: dataSummary.schemaVersion.map { "v\($0)" } ?? "尚未启用")
+                InfoRow(title: "数据库大小", value: dataSummary.databaseSize ?? "—")
+                InfoRow(title: "内容计数", value: dataSummary.counts ?? "—")
+                InfoRow(
+                    title: "上次备份",
+                    value: dataSummary.lastBackupAt.map { DiagnosticsView.backupFormatter.string(from: $0) } ?? "从未",
+                    tone: dataSummary.lastBackupAt == nil ? .warning : nil
+                )
+                InfoRow(
+                    title: "上次迁移副本",
+                    value: dataSummary.lastMigrationBackupAt.map { DiagnosticsView.backupFormatter.string(from: $0) } ?? "无"
+                )
             } header: {
                 Text("数据")
             }
@@ -70,7 +79,15 @@ struct DiagnosticsView: View {
             }
 
             Section {
-                InfoRow(title: "最近错误", value: "无")
+                if recentErrors.isEmpty {
+                    InfoRow(title: "最近错误", value: "无")
+                } else {
+                    ForEach(Array(recentErrors.enumerated()), id: \.offset) { _, error in
+                        Text(error)
+                            .font(QLFont.meta)
+                            .foregroundStyle(Color.danger)
+                    }
+                }
             } header: {
                 Text("最近错误")
             }
@@ -140,7 +157,16 @@ struct DiagnosticsView: View {
         device = DeviceEnvironment.current()
         keychainCheck = KeychainSelfChecker.run(store: KeychainStore())
         events = Array(LogRing.shared.events.suffix(maxVisibleEvents))
+        dataSummary = AppContainer.shared.diagnosticsDataSummary()
+        recentErrors = AppContainer.shared.recentErrors
     }
+
+    private static let backupFormatter: DateFormatter = {
+        let formatter = DateFormatter()
+        formatter.locale = Locale(identifier: "en_US_POSIX")
+        formatter.dateFormat = "yyyy-MM-dd HH:mm"
+        return formatter
+    }()
 
     private func copyDiagnostics() {
         let check = keychainCheck ?? KeychainSelfChecker.run(store: KeychainStore())
@@ -150,8 +176,8 @@ struct DiagnosticsView: View {
             device: device,
             appearance: appearanceText,
             keychain: check,
-            data: .notEnabled,
-            recentErrors: [],
+            data: dataSummary,
+            recentErrors: recentErrors,
             events: events
         )
         UIPasteboard.general.string = DiagnosticsReport.text(snapshot)

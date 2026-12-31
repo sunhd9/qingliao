@@ -14,6 +14,7 @@ struct QingLiaoApp: App {
     var body: some Scene {
         WindowGroup {
             RootView()
+                .environmentObject(AppContainer.shared)
         }
     }
 }

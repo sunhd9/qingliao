@@ -31,7 +31,7 @@ concurrency:
 env:
   # 留空 = 自动选择已安装的最新 Xcode（优先 27.x）；探测到实际路径后建议固定为具体路径。
   XCODE_PATH: ""
-  APP_VERSION: "0.1.0"
+  APP_VERSION: "0.2.0"
 
 jobs:
   build:
