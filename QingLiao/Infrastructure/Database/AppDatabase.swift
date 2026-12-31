@@ -142,7 +142,7 @@ struct UsageEventRow: Identifiable, Equatable, Sendable {
 
 // MARK: - 迁移与迁移前副本（O3）
 
-enum DatabaseMigrator {
+enum SchemaMigrator {
     struct Step {
         let name: String
         let up: (Database) throws -> Void
@@ -252,7 +252,7 @@ final class AppDatabase: @unchecked Sendable {
         let supportDir = url.deletingLastPathComponent()
         try FileManager.default.createDirectory(at: supportDir, withIntermediateDirectories: true)
         self.backupsDirectory = supportDir.appendingPathComponent("db-backups", isDirectory: true)
-        let result = try DatabaseMigrator.open(url: url, backupsDirectory: backupsDirectory, steps: AppDatabase.steps)
+        let result = try SchemaMigrator.open(url: url, backupsDirectory: backupsDirectory, steps: AppDatabase.steps)
         self.queue = result.queue
         self.migratedFrom = result.migratedFrom
     }
@@ -282,8 +282,8 @@ final class AppDatabase: @unchecked Sendable {
 
     // MARK: schema v1
 
-    static let steps: [DatabaseMigrator.Step] = [
-        DatabaseMigrator.Step(name: "schema-v1") { db in
+    static let steps: [SchemaMigrator.Step] = [
+        SchemaMigrator.Step(name: "schema-v1") { db in
             try db.execute(sql: schemaV1SQL)
         }
     ]

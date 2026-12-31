@@ -89,25 +89,25 @@ final class DatabaseTests: XCTestCase {
         let dbURL = root.appendingPathComponent("test.sqlite")
         let backups = root.appendingPathComponent("db-backups", isDirectory: true)
 
-        let steps: [DatabaseMigrator.Step] = [
-            DatabaseMigrator.Step(name: "v1") { db in
+        let steps: [SchemaMigrator.Step] = [
+            SchemaMigrator.Step(name: "v1") { db in
                 try db.execute(sql: "CREATE TABLE items(id INTEGER PRIMARY KEY, name TEXT)")
                 try db.execute(sql: "INSERT INTO items(name) VALUES ('alpha')")
             },
-            DatabaseMigrator.Step(name: "v2-broken") { db in
+            SchemaMigrator.Step(name: "v2-broken") { db in
                 try db.execute(sql: "INSERT INTO items(name) VALUES ('beta')")
                 try db.execute(sql: "INSERT INTO table_that_does_not_exist VALUES (1)")
             }
         ]
 
         // 全新库执行 v1：成功
-        let first = try DatabaseMigrator.open(url: dbURL, backupsDirectory: backups, steps: [steps[0]])
+        let first = try SchemaMigrator.open(url: dbURL, backupsDirectory: backups, steps: [steps[0]])
         XCTAssertNil(first.migratedFrom)
         try first.queue.close()
 
         // 升级到 v2：失败 → 自动恢复 v1 副本，数据仍是 v1 的状态
-        XCTAssertThrowsError(try DatabaseMigrator.open(url: dbURL, backupsDirectory: backups, steps: steps)) { error in
-            let message = (error as? DatabaseMigrator.MigrationError)?.errorDescription ?? ""
+        XCTAssertThrowsError(try SchemaMigrator.open(url: dbURL, backupsDirectory: backups, steps: steps)) { error in
+            let message = (error as? SchemaMigrator.MigrationError)?.errorDescription ?? ""
             XCTAssertTrue(message.contains("已自动恢复"), "迁移失败应提示已恢复副本：\(message)")
         }
 
@@ -115,7 +115,7 @@ final class DatabaseTests: XCTestCase {
         XCTAssertTrue(backupFiles.contains { $0.hasPrefix("v1-") }, "迁移前应写出 v1 副本：\(backupFiles)")
 
         // 再次以 v1 打开：没有待迁移 step，数据完整（alpha 在、beta 不在）
-        let reopened = try DatabaseMigrator.open(url: dbURL, backupsDirectory: backups, steps: [steps[0]])
+        let reopened = try SchemaMigrator.open(url: dbURL, backupsDirectory: backups, steps: [steps[0]])
         let names: [String] = try reopened.queue.read { db in
             try String.fetchAll(db, sql: "SELECT name FROM items ORDER BY id")
         }
@@ -130,20 +130,20 @@ final class DatabaseTests: XCTestCase {
         let dbURL = root.appendingPathComponent("test.sqlite")
         let backups = root.appendingPathComponent("db-backups", isDirectory: true)
 
-        let steps: [DatabaseMigrator.Step] = [
-            DatabaseMigrator.Step(name: "v1") { db in
+        let steps: [SchemaMigrator.Step] = [
+            SchemaMigrator.Step(name: "v1") { db in
                 try db.execute(sql: "CREATE TABLE items(id INTEGER PRIMARY KEY, name TEXT)")
                 try db.execute(sql: "INSERT INTO items(name) VALUES ('alpha')")
             },
-            DatabaseMigrator.Step(name: "v2") { db in
+            SchemaMigrator.Step(name: "v2") { db in
                 try db.execute(sql: "INSERT INTO items(name) VALUES ('beta')")
             }
         ]
 
-        let first = try DatabaseMigrator.open(url: dbURL, backupsDirectory: backups, steps: [steps[0]])
+        let first = try SchemaMigrator.open(url: dbURL, backupsDirectory: backups, steps: [steps[0]])
         try first.queue.close()
 
-        let second = try DatabaseMigrator.open(url: dbURL, backupsDirectory: backups, steps: steps)
+        let second = try SchemaMigrator.open(url: dbURL, backupsDirectory: backups, steps: steps)
         XCTAssertEqual(second.migratedFrom, 1)
         let names: [String] = try second.queue.read { db in
             try String.fetchAll(db, sql: "SELECT name FROM items ORDER BY id")

@@ -392,7 +392,7 @@ extension AppDatabase {
     }
 
     func summary() -> Summary {
-        let version = (try? queue.read { db in try DatabaseMigrator.schemaVersion(of: db) }) ?? 0
+        let version = (try? queue.read { db in try SchemaMigrator.schemaVersion(of: db) }) ?? 0
         var sizeText = "—"
         if let attributes = try? FileManager.default.attributesOfItem(atPath: url.path), let size = attributes[.size] as? NSNumber {
             sizeText = ByteCountFormatter.string(fromByteCount: size.int64Value, countStyle: .file)
