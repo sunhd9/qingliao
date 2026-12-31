@@ -31,7 +31,7 @@ final class PromptBuilderTests: XCTestCase {
         presets: [Preset]? = nil,
         cast: [String]? = nil
     ) -> BuiltPrompt {
-        PromptRequest(
+        let request = PromptRequest(
             card: card,
             speaker: speaker,
             cast: cast ?? card.openings[0].scene.present,
@@ -42,6 +42,7 @@ final class PromptBuilderTests: XCTestCase {
             modelID: "test-model",
             samplingSignature: "t=-&p=-&pp=-&fp=-&s=-&max=2048&ctx=32768"
         )
+        return PromptBuilder.build(request)
     }
 
     private func userItem(_ seq: Int, _ text: String) -> PromptHistoryItem {
