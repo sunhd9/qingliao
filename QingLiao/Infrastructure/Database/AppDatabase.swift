@@ -191,8 +191,9 @@ enum DatabaseMigrator {
             }
         }
 
-        for (offset, step) in pending.enumerated() {
-            let version = offset + 1
+        for pair in pending {
+            let version = pair.offset + 1
+            let step = pair.element
             do {
                 try queue.write { db in
                     try step.up(db)

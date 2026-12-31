@@ -452,7 +452,7 @@ extension AppDatabase {
             inputPrice: row["input_price"] as? Double,
             outputPrice: row["output_price"] as? Double,
             cachePrice: row["cache_price"] as? Double,
-            currency: row["currency"] as? String,
+            currency: row["currency"] as? String ?? "CNY",
             source: row["source"] as? String ?? "remote",
             createdAt: Date(timeIntervalSince1970: row["created_at"] as? Double ?? 0),
             updatedAt: Date(timeIntervalSince1970: row["updated_at"] as? Double ?? 0)
