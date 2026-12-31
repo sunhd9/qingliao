@@ -1,0 +1,32 @@
+# macOS / Xcode
+.DS_Store
+xcuserdata/
+DerivedData/
+build/
+*.xcarchive
+*.ipa
+*.dSYM
+*.dSYM.zip
+*.hmap
+*.xcuserstate
+
+# 由 XcodeGen 生成，不入库（见 docs/qingliao-v1-plan.md §2）
+QingLiao.xcodeproj/
+
+# 签名与密钥：绝不入库
+*.p8
+*.p12
+*.cer
+*.certSigningRequest
+*.mobileprovision
+*.provisionprofile
+Secrets.xcconfig
+.env
+.env.*
+
+# 本地工具
+.idea/
+.vscode/
+
+# WorkBuddy 工作区内部数据（记忆、工具缓存），不入库
+.workbuddy/

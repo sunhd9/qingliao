@@ -1,0 +1,211 @@
+name: ios-unsigned-ipa
+
+# 轻聊 · iOS 未签名 IPA 出包（L0 起）。
+# 产物：artifact `QingLiao-<版本>-build<run>-unsigned-ipa`，内含
+#       `QingLiao-<版本>-build<run>-<短sha>-unsigned.ipa`（内部为 Payload/QingLiao.app）。
+# 不签名、不使用证书/描述文件；由用户用全能签重签安装（不要改 Bundle ID）。
+#
+# 首次运行后请把实际结果写进 docs/handoff/L0.md：
+#   - runner 镜像（macos-latest 对应的 macOS 版本）与实际选中的 Xcode 路径/版本；
+#   - 动态选中的 iPhone 模拟器名称与运行时；
+#   - 若希望固定 Xcode，在上方 env.XCODE_PATH 填入实际路径（例如 /Applications/Xcode_27.0.app）。
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    tags: ['v*']
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ios-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  # 留空 = 自动选择已安装的最新 Xcode（优先 27.x）；探测到实际路径后建议固定为具体路径。
+  XCODE_PATH: ""
+  APP_VERSION: "0.1.0"
+
+jobs:
+  build:
+    runs-on: macos-latest
+    timeout-minutes: 45
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Select Xcode (log exact version)
+        id: xcode
+        run: |
+          set -euo pipefail
+          echo "Installed Xcode bundles:"
+          ls -d /Applications/Xcode*.app || true
+          BEST_APP=$(python3 - <<'PY'
+          import glob, os, plistlib, re
+          def version(app):
+              try:
+                  with open(os.path.join(app, 'Contents', 'Info.plist'), 'rb') as handle:
+                      return plistlib.load(handle).get('CFBundleShortVersionString', '0')
+              except Exception:
+                  return '0'
+          def key(value):
+              return tuple(int(part) for part in re.findall(r'\d+', value)) or (0,)
+          apps = [path for path in glob.glob('/Applications/Xcode*.app') if os.path.isdir(path)]
+          preferred = os.environ.get('XCODE_PATH', '').strip()
+          if preferred and os.path.isdir(preferred):
+              print(preferred)
+          else:
+              ranked = sorted(apps, key=lambda path: key(version(path)))
+              preferred_major = [path for path in ranked if key(version(path))[0] == 27]
+              print(preferred_major[-1] if preferred_major else (ranked[-1] if ranked else ''))
+          PY
+          )
+          if [ -z "${BEST_APP}" ] || [ ! -d "${BEST_APP}" ]; then
+            echo "::error::No Xcode installation found under /Applications"
+            exit 1
+          fi
+          sudo xcode-select -s "${BEST_APP}"
+          echo "Selected Xcode: ${BEST_APP}"
+          xcodebuild -version
+          swift --version
+          MAJOR=$(xcodebuild -version | awk '/^Xcode/{split($2, a, "."); print a[1]}')
+          if [ "${MAJOR}" -lt 27 ]; then
+            echo "::warning::Selected Xcode ${MAJOR}.x; L0 expects Xcode 27.x. Record the actual version in docs/handoff/L0.md."
+          fi
+          echo "path=${BEST_APP}" >> "$GITHUB_OUTPUT"
+
+      - name: Install XcodeGen
+        env:
+          HOMEBREW_NO_AUTO_UPDATE: "1"
+          HOMEBREW_NO_INSTALL_CLEANUP: "1"
+        run: |
+          set -euo pipefail
+          brew install xcodegen
+          xcodegen --version
+
+      - name: Generate Xcode project
+        run: xcodegen generate
+
+      - name: Cache SwiftPM
+        uses: actions/cache@v4
+        with:
+          path: ~/Library/Caches/org.swift.swiftpm
+          key: spm-${{ runner.os }}-${{ hashFiles('project.yml', '**/Package.resolved') }}
+
+      - name: Resolve pinned packages
+        run: |
+          set -euo pipefail
+          xcodebuild -resolvePackageDependencies -project QingLiao.xcodeproj -scheme QingLiao
+
+      - name: Pick an available iPhone simulator (no hardcoded device name)
+        id: sim
+        run: |
+          set -euo pipefail
+          DEST=$(python3 - <<'PY'
+          import json, re, subprocess, sys
+          raw = subprocess.check_output(['xcrun', 'simctl', 'list', 'devices', 'available', '-j'], text=True)
+          devices = json.loads(raw)['devices']
+          def name_key(name):
+              numbers = re.findall(r'\d+', name)
+              return tuple(int(n) for n in numbers) if numbers else (0,)
+          candidates = []
+          for runtime, entries in devices.items():
+              match = re.search(r'iOS-(\d+)(?:-(\d+))?', runtime)
+              if not match:
+                  continue
+              version = (int(match.group(1)), int(match.group(2) or 0))
+              for entry in entries:
+                  if entry.get('isAvailable', True) and entry.get('name', '').startswith('iPhone'):
+                      candidates.append((version, name_key(entry['name']), entry['name'], entry['udid']))
+          if not candidates:
+              print('NONE')
+          else:
+              candidates.sort()
+              version, _, name, udid = candidates[-1]
+              print('platform=iOS Simulator,id=%s' % udid)
+              print('Selected simulator: %s (iOS %d.%d, udid=%s)' % (name, version[0], version[1], udid), file=sys.stderr)
+          PY
+          )
+          if [ "${DEST}" = "NONE" ] || [ -z "${DEST}" ]; then
+            echo "::error::No available iPhone simulator found; cannot run unit tests."
+            exit 1
+          fi
+          echo "dest=${DEST}" >> "$GITHUB_OUTPUT"
+          echo "Using destination: ${DEST}"
+
+      - name: Run unit tests
+        run: |
+          set -euo pipefail
+          xcodebuild test \
+            -project QingLiao.xcodeproj \
+            -scheme QingLiao \
+            -destination "${{ steps.sim.outputs.dest }}" \
+            -resultBundlePath "$RUNNER_TEMP/Test.xcresult" \
+            MARKETING_VERSION="${APP_VERSION}" \
+            CURRENT_PROJECT_VERSION="${GITHUB_RUN_NUMBER}" \
+            GIT_SHA="${GITHUB_SHA::7}" \
+            CODE_SIGNING_ALLOWED=NO | tee "$RUNNER_TEMP/test.log"
+
+      - name: Upload test results (always)
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: test-xcresult-build${{ github.run_number }}
+          path: ${{ runner.temp }}/Test.xcresult
+          if-no-files-found: ignore
+          retention-days: 14
+
+      - name: Archive unsigned app
+        run: |
+          set -euo pipefail
+          xcodebuild archive \
+            -project QingLiao.xcodeproj \
+            -scheme QingLiao \
+            -configuration Release \
+            -destination 'generic/platform=iOS' \
+            -archivePath "$RUNNER_TEMP/QingLiao.xcarchive" \
+            MARKETING_VERSION="${APP_VERSION}" \
+            CURRENT_PROJECT_VERSION="${GITHUB_RUN_NUMBER}" \
+            GIT_SHA="${GITHUB_SHA::7}" \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY=""
+
+      - name: Package unsigned IPA (versioned file name)
+        run: |
+          set -euo pipefail
+          SHORT_SHA="${GITHUB_SHA::7}"
+          IPA="QingLiao-${APP_VERSION}-build${GITHUB_RUN_NUMBER}-${SHORT_SHA}-unsigned.ipa"
+          APP="$RUNNER_TEMP/QingLiao.xcarchive/Products/Applications/QingLiao.app"
+          test -d "$APP"
+          echo "Built app Info.plist:"
+          /usr/libexec/PlistBuddy -c "Print :CFBundleShortVersionString" "$APP/Info.plist"
+          /usr/libexec/PlistBuddy -c "Print :CFBundleVersion" "$APP/Info.plist"
+          /usr/libexec/PlistBuddy -c "Print :GitSHA" "$APP/Info.plist"
+          rm -rf "$RUNNER_TEMP/Payload"
+          mkdir -p "$RUNNER_TEMP/Payload"
+          cp -R "$APP" "$RUNNER_TEMP/Payload/"
+          cd "$RUNNER_TEMP"
+          zip -qry "$IPA" Payload
+          echo "IPA_NAME=${IPA}" >> "$GITHUB_ENV"
+          ls -lh "$IPA"
+
+      - name: Upload unsigned IPA
+        uses: actions/upload-artifact@v4
+        with:
+          name: QingLiao-${{ env.APP_VERSION }}-build${{ github.run_number }}-unsigned-ipa
+          path: ${{ runner.temp }}/${{ env.IPA_NAME }}
+          if-no-files-found: error
+          retention-days: 30
+
+      - name: Job summary
+        run: |
+          {
+            echo "## 轻聊 ${APP_VERSION} · build ${GITHUB_RUN_NUMBER}"
+            echo ""
+            echo "- 版本: \`${APP_VERSION}\` / build \`${GITHUB_RUN_NUMBER}\` / sha \`${GITHUB_SHA::7}\`"
+            echo "- Xcode: \`${{ steps.xcode.outputs.path }}\`"
+            echo "- 测试模拟器: \`${{ steps.sim.outputs.dest }}\`"
+            echo "- IPA: \`${IPA_NAME}\`"
+            echo "- artifact: \`QingLiao-${APP_VERSION}-build${GITHUB_RUN_NUMBER}-unsigned-ipa\`"
+          } >> "$GITHUB_STEP_SUMMARY"
