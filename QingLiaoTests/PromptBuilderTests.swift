@@ -115,7 +115,8 @@ final class PromptBuilderTests: XCTestCase {
         history.append(userItem(3, "今晚的雨真大。"))
         let prompt = build(card: card, speaker: .character("chen"), history: history)
 
-        XCTAssertEqual(prompt.hits.first { $0.id == "chen-ledger" }?.state, "invisible")
+        // 对陈掌柜而言 chen-ledger 是“可见但未命中”，不会出现在 hits 里（nil 或 skipped 均可），更不应注入 system。
+        XCTAssertNotEqual(prompt.hits.first { $0.id == "chen-ledger" }?.state, "hit")
         XCTAssertNotEqual(prompt.hits.first { $0.id == "tide-lore" }?.state, "hit")
         XCTAssertFalse(prompt.system.contains("只有陈掌柜知道"), "未命中关键词的条目不应注入")
         XCTAssertFalse(prompt.system.contains("雾港每逢大潮"), "未命中关键词的条目不应注入")
