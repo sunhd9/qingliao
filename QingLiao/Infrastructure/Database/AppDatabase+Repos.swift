@@ -423,10 +423,10 @@ extension AppDatabase {
             name: row["name"] as? String ?? "",
             baseURL: row["base_url"] as? String ?? "",
             keychainAccount: row["keychain_account"] as? String,
-            sendStreamOptions: (row["send_stream_options"] as? Int ?? 1) != 0,
-            sendTemperature: (row["send_temperature"] as? Int ?? 1) != 0,
-            sendTopP: (row["send_top_p"] as? Int ?? 1) != 0,
-            sendPenalties: (row["send_penalties"] as? Int ?? 1) != 0,
+            sendStreamOptions: (row.int("send_stream_options") ?? 1) != 0,
+            sendTemperature: (row.int("send_temperature") ?? 1) != 0,
+            sendTopP: (row.int("send_top_p") ?? 1) != 0,
+            sendPenalties: (row.int("send_penalties") ?? 1) != 0,
             createdAt: Date(timeIntervalSince1970: row["created_at"] as? Double ?? 0),
             updatedAt: Date(timeIntervalSince1970: row["updated_at"] as? Double ?? 0)
         )
@@ -438,16 +438,16 @@ extension AppDatabase {
             providerID: row["provider_id"] as? String ?? "",
             modelID: row["model_id"] as? String ?? "",
             displayName: row["display_name"] as? String ?? "",
-            contextWindow: row["context_window"] as? Int ?? 32_768,
-            maxOutputTokens: row["max_output_tokens"] as? Int ?? 2_048,
+            contextWindow: row.int("context_window") ?? 32_768,
+            maxOutputTokens: row.int("max_output_tokens") ?? 2_048,
             temperature: row["temperature"] as? Double,
             topP: row["top_p"] as? Double,
             presencePenalty: row["presence_penalty"] as? Double,
             frequencyPenalty: row["frequency_penalty"] as? Double,
-            seed: row["seed"] as? Int,
+            seed: row.int("seed"),
             samplingPreset: row["sampling_preset"] as? String ?? SamplingPreset.modelDefault.rawValue,
             estimateRatio: row["estimate_ratio"] as? Double ?? 1.0,
-            isFavorite: (row["is_favorite"] as? Int ?? 0) != 0,
+            isFavorite: (row.int("is_favorite") ?? 0) != 0,
             lastUsedAt: (row["last_used_at"] as? Double).map { Date(timeIntervalSince1970: $0) },
             inputPrice: row["input_price"] as? Double,
             outputPrice: row["output_price"] as? Double,
@@ -478,10 +478,10 @@ extension AppDatabase {
             title: row["title"] as? String ?? "",
             content: row["content"] as? String ?? "",
             category: row["category"] as? String ?? "",
-            isBuiltin: (row["is_builtin"] as? Int ?? 0) != 0,
+            isBuiltin: (row.int("is_builtin") ?? 0) != 0,
             builtinKey: row["builtin_key"] as? String,
-            enabledGlobally: (row["enabled_global"] as? Int ?? 1) != 0,
-            sortOrder: row["sort_order"] as? Int ?? 0,
+            enabledGlobally: (row.int("enabled_global") ?? 1) != 0,
+            sortOrder: row.int("sort_order") ?? 0,
             createdAt: Date(timeIntervalSince1970: row["created_at"] as? Double ?? 0),
             updatedAt: Date(timeIntervalSince1970: row["updated_at"] as? Double ?? 0)
         )
@@ -498,7 +498,7 @@ extension AppDatabase {
             currentModelID: row["current_model_id"] as? String ?? "",
             castJSON: row["cast_json"] as? String ?? "[]",
             activeSpeakerID: row["active_speaker_id"] as? String ?? "",
-            nextSeq: row["next_seq"] as? Int ?? 1,
+            nextSeq: row.int("next_seq") ?? 1,
             generationOverrideJSON: row["generation_override_json"] as? String,
             draftText: row["draft_text"] as? String,
             draftUpdatedAt: (row["draft_updated_at"] as? Double).map { Date(timeIntervalSince1970: $0) },
@@ -514,7 +514,7 @@ extension AppDatabase {
         MessageRow(
             id: row["id"] as? String ?? "",
             conversationID: row["conversation_id"] as? String ?? "",
-            seq: row["seq"] as? Int ?? 0,
+            seq: row.int("seq") ?? 0,
             role: row["role"] as? String ?? "user",
             speakerID: row["speaker_id"] as? String ?? "user",
             content: row["content"] as? String ?? "",
@@ -522,7 +522,7 @@ extension AppDatabase {
             status: row["status"] as? String ?? "completed",
             finishReason: row["finish_reason"] as? String,
             promptFingerprint: row["prompt_fingerprint"] as? String,
-            presetLibraryVersion: row["preset_library_version"] as? Int,
+            presetLibraryVersion: row.int("preset_library_version"),
             bookmarkedAt: (row["bookmarked_at"] as? Double).map { Date(timeIntervalSince1970: $0) },
             createdAt: Date(timeIntervalSince1970: row["created_at"] as? Double ?? 0),
             updatedAt: Date(timeIntervalSince1970: row["updated_at"] as? Double ?? 0)
@@ -537,19 +537,32 @@ extension AppDatabase {
             kind: row["kind"] as? String ?? "chat",
             providerID: row["provider_id"] as? String,
             modelID: row["model_id"] as? String,
-            promptTokens: row["prompt_tokens"] as? Int ?? 0,
-            completionTokens: row["completion_tokens"] as? Int ?? 0,
-            cachedTokens: row["cached_tokens"] as? Int ?? 0,
-            totalTokens: row["total_tokens"] as? Int ?? 0,
+            promptTokens: row.int("prompt_tokens") ?? 0,
+            completionTokens: row.int("completion_tokens") ?? 0,
+            cachedTokens: row.int("cached_tokens") ?? 0,
+            totalTokens: row.int("total_tokens") ?? 0,
             usageSource: row["usage_source"] as? String ?? "estimate",
             currency: row["currency"] as? String,
             inputPrice: row["input_price"] as? Double,
             outputPrice: row["output_price"] as? Double,
             cachePrice: row["cache_price"] as? Double,
             costTotal: row["cost_total"] as? Double,
-            latencyMS: row["latency_ms"] as? Int,
+            latencyMS: row.int("latency_ms"),
             finishReason: row["finish_reason"] as? String,
             createdAt: Date(timeIntervalSince1970: row["created_at"] as? Double ?? 0)
         )
+    }
+}
+
+// MARK: - Row 取值助手（GRDB 的 SQLite INTEGER 读出为 Int64，不能用 `as? Int` 直接转）
+
+extension Row {
+    /// 读取 INTEGER 列并转成 Int；NULL 或类型不符时返回 nil。
+    func int(_ column: String) -> Int? {
+        if let value = self[column] as? Int { return value }
+        if let value = self[column] as? Int64 { return Int(value) }
+        if let value = self[column] as? Double { return Int(value) }
+        if let value = self[column] as? NSNumber { return value.intValue }
+        return nil
     }
 }

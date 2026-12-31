@@ -129,16 +129,8 @@ final class StoryCardParserTests: XCTestCase {
 
     func testDuplicateCharacterIDIsRejected() {
         let markdown = minimalCard.replacingOccurrences(
-            of: "openings:\n",
-            with: """
-              - id: lead
-                name: 复制人
-                role: 路人
-                public_profile: 无
-                personality: 无
-                speech_style: 无
-            openings:
-            """
+            of: "    secret: |\n      只有主角知道的秘密。\n",
+            with: "    secret: |\n      只有主角知道的秘密。\n  - id: lead\n    name: 第二个主角\n    role: 路人\n    public_profile: 无\n    personality: 无\n    speech_style: 无\n"
         )
         let result = StoryCardParser.parse(markdown: markdown)
         XCTAssertNil(result.card)
@@ -176,7 +168,7 @@ final class StoryCardParserTests: XCTestCase {
     }
 
     func testNonConstantWorldbookWithoutKeysIsRejected() {
-        let markdown = minimalCard.replacingOccurrences(of: "keys: [暗号]\n", with: "")
+        let markdown = minimalCard.replacingOccurrences(of: "    keys: [暗号]\n", with: "")
         let result = StoryCardParser.parse(markdown: markdown)
         XCTAssertNil(result.card)
         XCTAssertTrue(result.errors.contains { $0.code == "invalid_keywords" && $0.path == "worldbook[0].keys" })
