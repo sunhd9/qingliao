@@ -24,6 +24,9 @@ Secrets.xcconfig
 .env
 .env.*
 
+# 本地构建产物（下载的 artifact / 解压出的 IPA）
+builds/
+
 # 本地工具
 .idea/
 .vscode/
